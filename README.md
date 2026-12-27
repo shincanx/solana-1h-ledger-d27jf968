@@ -30,8 +30,7 @@ symbol's remaining room under the 2500 bps weight cap):
 The bot is causal (decisions use only bars that have already closed),
 deterministic (no clock, environment or randomness; ties break on symbol
 name), and speaks `agent-fun/bars-replay/v1` via the vendored SDK shim in
-`vendor/makefun_bars.py`. Entrypoint: `main.py` (Python 3.13, standard
-library only).
+`vendor/makefun-bars.ts`. Entrypoint: `main.ts` (Node 22, no dependencies).
 
 ## License
 
