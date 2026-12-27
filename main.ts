@@ -11,7 +11,9 @@
 //    mean 24h return across the whole seven-asset universe. When breadth
 //    capitulates (mean 24h return at or below -4%), the core is "armed"
 //    for a window of bars. While armed it buys the most washed-out assets
-//    (21-bar return at or below -4%), ranked by washout depth, sizing each
+//    (21-bar return at or below -4%), ranked by washout depth plus the
+//    latest gap (a washed-out asset gapping up shows a returning bid),
+//    sizing each
 //    position to just under the harness weight cap (24.9% of equity versus
 //    the 2500 bps cap). Buys carry a tight max_slippage_bps, so an order
 //    only fills if the next open has not already run away from the close
@@ -52,15 +54,15 @@ const BREADTH_ARM = -0.04; // arm the core at/below this mean return
 const ARM_WINDOW = 12; // bars the core stays armed after capitulation
 const WASHOUT_MIN = 0.04; // asset 21-bar fall needed to be bought
 const CORE_WEIGHT_BPS = 2490n; // target weight, just under the 2500 cap
-const CORE_MAX_POSITIONS = 4;
+const CORE_MAX_POSITIONS = 7; // cash in the ledger, not this, binds first
 const CORE_BUY_SLIPPAGE_BPS = 40; // conditional entry: do not chase a runaway open
 const CORE_SELL_SLIPPAGE_BPS = 0; // conditional exit: only sell into an up-gap
 const TAKE_PROFIT = 0.03;
 const TAKE_PROFIT_AGE = 3;
 const STOP_LOSS = 0.05;
-const STOP_LOSS_AGE = 12;
-const CORE_MAX_HOLD = 48;
-const MIN_BUY_BPS = 200n; // drop buys smaller than 2% of equity
+const STOP_LOSS_AGE = 8;
+const CORE_MAX_HOLD = 72;
+const MIN_BUY_BPS = 100n; // drop buys smaller than 1% of equity
 
 // --- rotation sleeve parameters ----------------------------------------
 const SLEEVE_WEIGHT_BPS = 2490n;
@@ -68,13 +70,13 @@ const SLEEVE_BUDGET_BPS = 2500n; // total sleeve exposure budget
 const SLEEVE_MAX_POSITIONS = 1;
 const SLEEVE_SCORE_MIN = 0.03;
 const SLEEVE_BUY_SLIPPAGE_BPS = 10_000;
-const SLEEVE_SELL_SLIPPAGE_BPS = 20;
+const SLEEVE_SELL_SLIPPAGE_BPS = 0; // only exit into an up-gap
 const SLEEVE_HOLD = 1;
-const SLEEVE_MAX_HOLD = 9;
-const SLEEVE_TAKE_PROFIT = 0.02;
+const SLEEVE_MAX_HOLD = 6;
+const SLEEVE_TAKE_PROFIT = 0.012;
 const SLEEVE_STOP_LOSS = 0.04;
 // schedule score weights: gap, intra-bar, nine-bar washout, 3-bar return
-const W_GAP = 3.0;
+const W_GAP = 4.0;
 const W_INTRA = 1.0;
 const W_WASH = 0.3;
 const W_RET = 0.6;
@@ -219,7 +221,10 @@ await runBars({
 
     // --- washout core entries ------------------------------------------
     if (armed) {
-      const ranked = [...symbols].sort((a, b) => ret(a, seq, CORE_LOOKBACK) - ret(b, seq, CORE_LOOKBACK) || (a < b ? -1 : 1));
+      // Rank by washout depth plus the latest gap: a washed-out asset whose
+      // open already gapped up is showing the first sign of a bid returning.
+      const coreScore = (s: string): number => -ret(s, seq, CORE_LOOKBACK) + gap(s, seq);
+      const ranked = [...symbols].sort((a, b) => coreScore(b) - coreScore(a) || (a < b ? -1 : 1));
       let corePositions = held.filter((s) => !sleeve.has(s)).length;
       for (const symbol of ranked) {
         if (-ret(symbol, seq, CORE_LOOKBACK) < WASHOUT_MIN) continue;
